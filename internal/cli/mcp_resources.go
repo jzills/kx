@@ -181,7 +181,9 @@ func (d mcpDeps) listingResource(context.Context, *mcp.ReadResourceRequest) (*mc
 		return nil, err
 	}
 	// The same conversion kx state --json makes, so the two cannot disagree
-	// about a row's namespace or the query's spelling.
+	// about a row's namespace or the query's spelling. They differ only in
+	// the credentials redacted from the query's args, since this goes to an
+	// agent and kx state --json to the user's terminal.
 	full := stateJSONOf(entry, 0, 0)
 	if full.Query != nil {
 		full.Query.Args = withoutCredentials(full.Query.Args)
@@ -200,33 +202,48 @@ func (d mcpDeps) listingResource(context.Context, *mcp.ReadResourceRequest) (*mc
 	return jsonResource(resourceListingURI, document)
 }
 
-// credentialFlags are kubectl's flags whose value is a secret rather than a
-// name or a path. kx forwards them and saves them in the query an entry is
-// rerun from, so a listing taken with --token carries the token.
-var credentialFlags = []string{"--token", "--password"}
+// credentialFlags are kubectl's flags whose value is or can carry a secret,
+// each with what the listing shows in its place. kx forwards them and saves
+// them in the query an entry is rerun from, so a listing taken with --token
+// carries the token.
+var credentialFlags = map[string]func(string) string{
+	"--token":     func(string) string { return redactedValue },
+	"--password":  func(string) string { return redactedValue },
+	"--proxy-url": withoutUserinfo,
+}
 
-// redactedValue stands in for a credential flag's value.
-const redactedValue = "REDACTED"
+// redactedValue stands in for a credential, as it does for a Secret's
+// values in get_yaml.
+const redactedValue = "<redacted>"
 
-// withoutCredentials is args with every credential flag's value replaced,
-// in either spelling, --token=value or --token value. The listing goes into
-// an agent's context, and from there to its model provider, while the saved
-// query stays as typed so a refresh still reruns it. A copy, so the entry the
-// caller holds is left alone.
-func withoutCredentials(args []string) []string {
-	redacted := append([]string(nil), args...)
-	if args != nil && len(redacted) == 0 {
-		redacted = []string{}
+// withoutUserinfo is a URL redacted whole when it carries a user, since
+// that is where its password goes, and unchanged otherwise. Any @ counts,
+// rather than what url.Parse makes of it, which for a URL typed without
+// its scheme is no user at all.
+func withoutUserinfo(value string) string {
+	if strings.Contains(value, "@") {
+		return redactedValue
 	}
+	return value
+}
+
+// withoutCredentials is a copy of args with every credential flag's value
+// redacted, in either spelling, --token=value or --token value. The listing
+// goes into an agent's context, and from there to its model provider, while
+// the saved query stays as typed so a refresh still reruns it.
+func withoutCredentials(args []string) []string {
+	redacted := make([]string, len(args))
+	copy(redacted, args)
 	for i := 0; i < len(redacted); i++ {
-		for _, flag := range credentialFlags {
-			switch {
-			case strings.HasPrefix(redacted[i], flag+"="):
-				redacted[i] = flag + "=" + redactedValue
-			case redacted[i] == flag && i+1 < len(redacted):
-				i++
-				redacted[i] = redactedValue
-			}
+		name, value, joined := strings.Cut(redacted[i], "=")
+		redact, ok := credentialFlags[name]
+		switch {
+		case !ok:
+		case joined:
+			redacted[i] = name + "=" + redact(value)
+		case i+1 < len(redacted):
+			i++
+			redacted[i] = redact(redacted[i])
 		}
 	}
 	return redacted
