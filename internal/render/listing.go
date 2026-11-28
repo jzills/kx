@@ -406,7 +406,9 @@ func enableNameFlex(headers []string, columns []Column) {
 
 // Frame is what one redraw drew: the physical lines it took, and the
 // terminal size it was fitted to. The next redraw clears it by moving the
-// cursor up Lines, which only holds while the terminal is still that size.
+// cursor up Lines, which only holds while the terminal is still that width:
+// a width change rewraps it. Height is kept so a watch redraws when the
+// terminal grows or shrinks, to fit its rows to the new height.
 type Frame struct {
 	Lines, Width, Height int
 }
@@ -456,6 +458,9 @@ func (r *Renderer) redrawTable(
 		// from the top there erased the shell output above the watch. On a
 		// terminal made shorter than the frame, the move up stops at the
 		// top line, which is where a clear from the top would start too.
+		// Neither reaches the frame's top lines that the shrink pushed into
+		// scrollback, which stay there as part of a copy; clearing
+		// scrollback (\x1b[3J) would take the user's whole history with it.
 		fmt.Fprint(r.out, "\x1b[H\x1b[J")
 	default:
 		fmt.Fprintf(r.out, "\x1b[%dA\x1b[J", previous.Lines)
