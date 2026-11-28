@@ -117,6 +117,24 @@ func TestResolveTargetRefusesAmbiguousOrEmptyTargets(t *testing.T) {
 	}
 }
 
+// A mark name no mark can have is refused as one. A bare @ fell through to
+// "A target needs a kind and a name, a mark, or an index.", and the others
+// could only be refused as a mark that does not exist. TestResolveTargetReadsAMark
+// is the control: a name a mark can have resolves.
+func TestResolveTargetRefusesAMarkNameNoMarkCanHave(t *testing.T) {
+	deps := mcpTestDeps(t, &recordingKubectl{})
+	for spelling, want := range map[string]string{
+		"@":     "A mark needs a name — give one such as @api.",
+		"@3":    "'3' is a number, which a mark name cannot be — '@3' would be indistinguishable from index 3.",
+		"@@api": "'@api' is not a valid mark name — letters, digits, '-', '_' and '.' only.",
+	} {
+		_, err := deps.resolveTarget(mcpTarget{Mark: spelling})
+		if err == nil || err.Error() != want {
+			t.Errorf("%s: err = %v, want %q", spelling, err, want)
+		}
+	}
+}
+
 // The CLI memoizes the context for the life of the process. The server must
 // not: a user who switches context mid-session has to see the next call
 // answer from the new cluster.

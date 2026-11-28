@@ -123,6 +123,11 @@ func promptTarget(req *mcp.GetPromptRequest) (target string, index bool, err err
 	case word == "":
 		return "", false, errors.New("A target is needed — give kind/name such as deploy/api, a mark such as @api, or an index.")
 	case strings.HasPrefix(word, "@"):
+		// Refused here, where the user typed it, rather than by the agent's
+		// first call.
+		if _, err := markName(word); err != nil {
+			return "", false, err
+		}
 		value.Mark = word
 	case strings.Contains(word, "/"):
 		kind, name, _ := strings.Cut(word, "/")

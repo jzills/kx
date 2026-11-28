@@ -69,7 +69,11 @@ func (d mcpDeps) resolveTarget(target mcpTarget) (resolvedTarget, error) {
 		}
 		return resolvedTarget{Kind: kind, Name: name, Namespace: namespace}, nil
 	}
-	if mark := strings.TrimPrefix(target.Mark, "@"); mark != "" {
+	if target.Mark != "" {
+		mark, err := markName(target.Mark)
+		if err != nil {
+			return resolvedTarget{}, err
+		}
 		// state's own resolution, so a mark taken in another context is
 		// refused here exactly as `kx logs @api` refuses it.
 		name, namespace, kind, err := d.State.Resolve(state.Ref{Mark: mark})
@@ -213,4 +217,16 @@ func validateResolved(kind, name, namespace string) (kinds.Kind, error) {
 		}
 	}
 	return kinds.Normalize(spelling), nil
+}
+
+// markName is a mark target's name without its @, refused when no mark can
+// have it, as the CLI refuses '@3' or a bare '@'. Left to resolve, a bare @
+// fell through to the sentence about kind/name, and any other could only be
+// refused as a mark that does not exist.
+func markName(spelling string) (string, error) {
+	name := strings.TrimPrefix(spelling, "@")
+	if name == "" {
+		return "", errors.New("A mark needs a name — give one such as @api.")
+	}
+	return name, validMarkName(name)
 }
