@@ -228,8 +228,10 @@ var maxWatchIndexes = 1000
 // watchTicker calls tick about once a second until stop is called. It is
 // how a watch saves a burst of new rows in one write, and how a quiet one
 // notices that another listing has replaced it — a watch whose rows only
-// change state otherwise has no event to notice it on. A variable so a test
-// can tick the watch itself, between two of its events.
+// change state otherwise has no event to notice it on. It is also how any
+// redrawn watch, numbered or not, redraws for a new terminal size without
+// waiting for an event. A variable so a test can tick the watch itself,
+// between two of its events.
 //
 // stop returns only once no tick is running or will run, so nothing is drawn
 // or saved after the watch has returned.
@@ -485,7 +487,9 @@ func (s *watchSession) line(line string) error {
 	return s.redraw()
 }
 
-// tick is the listing's tick, redrawn when it stopped the numbering.
+// tick is the listing's tick, when the watch has a listing, and a redraw
+// when that tick stopped the numbering or the terminal changed size. A
+// watch with no listing, another cluster's, ticks for the size alone.
 func (s *watchSession) tick() {
 	s.mu.Lock()
 	defer s.mu.Unlock()

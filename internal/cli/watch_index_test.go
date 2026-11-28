@@ -3,6 +3,7 @@ package cli
 import (
 	"bytes"
 	"errors"
+	"fmt"
 	"maps"
 	"os"
 	"path/filepath"
@@ -571,36 +572,36 @@ func TestCrossClusterWatchRedrawsOnResize(t *testing.T) {
 		"ADDED    api    1/1     Running   0          5d",
 	}
 	for _, resized := range []bool{false, true} {
-		var tick func()
-		previousTicker := watchTicker
-		watchTicker = func(f func()) func() { tick = f; return func() {} }
-		previous := watchResized
-		watchResized = func(render.Frame) bool { return resized }
-		kube := interleavedKubectl{fakeKubectl: &fakeKubectl{namespace: "prod", watchLines: lines}, at: 1}
-		services := switchServices(t, kube)
-		kube.between = func() {
-			if tick == nil {
-				t.Errorf("resized=%v: another cluster's watch started no ticker", resized)
-				return
+		t.Run(fmt.Sprintf("resized=%v", resized), func(t *testing.T) {
+			var tick func()
+			previousTicker, previousResized := watchTicker, watchResized
+			t.Cleanup(func() { watchTicker, watchResized = previousTicker, previousResized })
+			watchTicker = func(f func()) func() { tick = f; return func() {} }
+			watchResized = func(render.Frame) bool { return resized }
+			kube := interleavedKubectl{fakeKubectl: &fakeKubectl{namespace: "prod", watchLines: lines}, at: 1}
+			services := switchServices(t, kube)
+			kube.between = func() {
+				if tick == nil {
+					t.Error("another cluster's watch started no ticker")
+					return
+				}
+				tick()
 			}
-			tick()
-		}
-		services.Kubectl = kube
-		var term terminalBuffer
-		render.SetOutput(&term, &bytes.Buffer{}, "github-dark")
-		err := executeArgv(newGetCommand(services), []string{"pods", "-w", "--context=b"})
-		watchResized, watchTicker = previous, previousTicker
-		if err != nil {
-			t.Fatal(err)
-		}
-		// One frame for the row, one for the tick between it and the end,
-		// and one for the tick a watch ends on.
-		want := 1
-		if resized {
-			want = 3
-		}
-		if frames := framesOf(term.String()); len(frames) != want {
-			t.Errorf("resized=%v: %d frames, want %d:\n%q", resized, len(frames), want, term.String())
-		}
+			services.Kubectl = kube
+			var term terminalBuffer
+			render.SetOutput(&term, &bytes.Buffer{}, "github-dark")
+			if err := executeArgv(newGetCommand(services), []string{"pods", "-w", "--context=b"}); err != nil {
+				t.Fatal(err)
+			}
+			// One frame for the row, one for the tick between it and the
+			// end, and one for the tick a watch ends on.
+			want := 1
+			if resized {
+				want = 3
+			}
+			if frames := framesOf(term.String()); len(frames) != want {
+				t.Errorf("%d frames, want %d:\n%q", len(frames), want, term.String())
+			}
+		})
 	}
 }
