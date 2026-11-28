@@ -228,8 +228,10 @@ var maxWatchIndexes = 1000
 // watchTicker calls tick about once a second until stop is called. It is
 // how a watch saves a burst of new rows in one write, and how a quiet one
 // notices that another listing has replaced it — a watch whose rows only
-// change state otherwise has no event to notice it on. A variable so a test
-// can tick the watch itself, between two of its events.
+// change state otherwise has no event to notice it on. It is also how any
+// redrawn watch, numbered or not, redraws for a new terminal size without
+// waiting for an event. A variable so a test can tick the watch itself,
+// between two of its events.
 //
 // stop returns only once no tick is running or will run, so nothing is drawn
 // or saved after the watch has returned.
@@ -485,16 +487,19 @@ func (s *watchSession) line(line string) error {
 	return s.redraw()
 }
 
-// tick is the listing's tick, redrawn when it stopped the numbering.
+// tick is the listing's tick, when the watch has a listing, and a redraw
+// when that tick stopped the numbering or the terminal changed size. A
+// watch with no listing, another cluster's, ticks for the size alone.
 func (s *watchSession) tick() {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	if s.listing == nil || s.headers == nil {
+	if s.headers == nil {
 		return
 	}
-	// Evaluated apart, so a resize cannot skip the save.
-	saved := s.listing.tick(s.numbered, s.rows.Entries())
-	if saved || render.Resized(s.frame) {
+	// Evaluated apart, so a resize cannot skip the save. A watch with no
+	// listing, another cluster's, still ticks for the resize.
+	saved := s.listing != nil && s.listing.tick(s.numbered, s.rows.Entries())
+	if saved || watchResized(s.frame) {
 		_ = s.redraw()
 	}
 }
@@ -544,11 +549,18 @@ func runWatch(services Services, resource string, extra []string, scope, match, 
 	if !render.Redrawing() {
 		render.Caption(watchNote)
 	}
-	switch {
-	case clusterFlagIn(extra) != "":
+	crossCluster := clusterFlagIn(extra) != ""
+	if crossCluster {
 		session.footer = crossClusterWatchNote
-	case render.Redrawing():
-		session.listing = newWatchListing(services, resource, match, sortSpec, scope, extra)
+	}
+	// Every redrawn watch ticks, numbered or not: the tick is also what
+	// redraws a quiet watch for a new terminal size, and another cluster's
+	// watch, redrawn only on its events, kept the old frame rewrapped and
+	// garbled until the next one.
+	if render.Redrawing() {
+		if !crossCluster {
+			session.listing = newWatchListing(services, resource, match, sortSpec, scope, extra)
+		}
 		stop := watchTicker(session.tick)
 		// A watch kubectl ends saves what it numbered since the last tick.
 		// Ctrl-C ends kx with it, so at most a second's new rows go unsaved.
@@ -557,3 +569,7 @@ func runWatch(services Services, resource string, extra []string, scope, match, 
 	}
 	return services.Kubectl.Watch(args, session.line)
 }
+
+// watchResized is render.Resized, a variable so a test can resize a
+// terminal it can't give a size.
+var watchResized = render.Resized
