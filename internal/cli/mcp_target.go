@@ -226,7 +226,12 @@ func validateResolved(kind, name, namespace string) (kinds.Kind, error) {
 func markName(spelling string) (string, error) {
 	name := strings.TrimPrefix(spelling, "@")
 	if name == "" {
-		return "", errors.New("A mark needs a name — give one such as @api.")
+		return "", errors.New(emptyMarkName)
 	}
 	return name, validMarkName(name)
 }
+
+// emptyMarkName refuses a mark with no name, in a target or to the mark
+// tool alike. validMarkName's own refusal is the CLI's and suggests an
+// index, the one thing an agent must never spend.
+const emptyMarkName = "A mark needs a name — give one such as @api."

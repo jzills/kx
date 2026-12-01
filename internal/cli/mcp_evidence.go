@@ -410,7 +410,7 @@ func redactSecret(document any) any {
 		}
 		masked := make(map[string]any, len(values))
 		for field := range values {
-			masked[field] = "<redacted>"
+			masked[field] = redactedValue
 		}
 		redacted[key] = masked
 	}
@@ -421,7 +421,7 @@ func redactSecret(document any) any {
 				for key, value := range annotations {
 					maskedAnnotations[key] = value
 				}
-				maskedAnnotations[redactSecretAnnotation] = "<redacted>"
+				maskedAnnotations[redactSecretAnnotation] = redactedValue
 				maskedMetadata := make(map[string]any, len(metadata))
 				for key, value := range metadata {
 					maskedMetadata[key] = value
