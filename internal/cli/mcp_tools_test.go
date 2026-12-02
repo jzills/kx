@@ -965,7 +965,9 @@ func TestDiagnoseAndTreeReadTheContextBeforeBuildingAClient(t *testing.T) {
 }
 
 // validMarkName's empty-name refusal is the CLI's, and suggests an index —
-// the one thing an agent must never spend. The tool words its own.
+// the one thing an agent must never spend. The tool words its own, in the
+// same sentence a mark target with no name gets, which once named a
+// different example.
 func TestMarkToolRefusesAnEmptyNameInItsOwnWords(t *testing.T) {
 	session := connectMCP(t, mcpTestDeps(t, &recordingKubectl{output: "pod/x\n"}))
 	for _, name := range []string{"", "@", "  "} {
@@ -973,8 +975,8 @@ func TestMarkToolRefusesAnEmptyNameInItsOwnWords(t *testing.T) {
 			"name": name, "target": map[string]any{"kind": "pods", "name": "x"},
 		})
 		text := toolText(result)
-		if !result.IsError || strings.Contains(text, "kx mark") || !strings.Contains(text, "needs a name") {
-			t.Errorf("name %q: %s, want the tool's own empty-name refusal", name, text)
+		if want := "A mark needs a name — give one such as @api."; !result.IsError || text != want {
+			t.Errorf("name %q: %s, want %q", name, text, want)
 		}
 	}
 }

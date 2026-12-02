@@ -212,8 +212,8 @@ var credentialFlags = map[string]func(string) string{
 	"--proxy-url": withoutUserinfo,
 }
 
-// redactedValue stands in for a credential, as it does for a Secret's
-// values in get_yaml.
+// redactedValue stands in for a credential here and for a Secret's values
+// in get_yaml, so an agent meets one marker for anything kx hid.
 const redactedValue = "<redacted>"
 
 // withoutUserinfo is a URL redacted whole when it carries a user, since
