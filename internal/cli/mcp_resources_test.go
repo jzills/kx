@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"os"
+	"slices"
 	"strings"
 	"testing"
 
@@ -219,5 +220,77 @@ func TestEveryDocsTopicIsAResource(t *testing.T) {
 	text := readResource(t, session, resourceDocsPrefix+page.Slug())
 	if !strings.HasPrefix(text, "# "+page.Title+"\n") || !strings.Contains(text, page.URL) {
 		t.Errorf("%s = %.200q, want the page under its title and its URL", page.Slug(), text)
+	}
+}
+
+// A listing taken with a credential on the command line saves it in the
+// query it is rerun from, and kx://listing goes into an agent's context, so a
+// bearer token typed into kx get reached the model provider. Both spellings
+// are redacted, and a proxy URL carrying a password; the other flags, and
+// the saved entry itself, are left as typed, which is the control that the
+// args are there to be read at all.
+func TestListingResourceRedactsCredentials(t *testing.T) {
+	typed := []string{
+		"--token=eyJsecret", "--password", "hunter2", "--proxy-url=http://alice:s3cret@proxy:3128",
+		"-l", "app=api", "--username=admin",
+	}
+	deps := mcpTestDeps(t, &recordingKubectl{})
+	if err := deps.State.Save(state.State{
+		Resources: state.NewOrderedResources([]state.Resource{
+			{Name: "api", Kind: kinds.Pod, Namespace: "default"},
+		}),
+		Namespace: "default",
+		Context:   "test",
+		Query:     &state.Query{Resource: "pods", Args: typed},
+	}); err != nil {
+		t.Fatalf("Save: %v", err)
+	}
+	text := readResource(t, connectMCP(t, deps), resourceListingURI)
+	var document listingDocument
+	if err := json.Unmarshal([]byte(text), &document); err != nil {
+		t.Fatalf("%v\n%s", err, text)
+	}
+	if document.Listing == nil || document.Listing.Query == nil {
+		t.Fatalf("listing = %+v, want the seeded query", document.Listing)
+	}
+	want := []string{
+		"--token=<redacted>", "--password", "<redacted>", "--proxy-url=<redacted>",
+		"-l", "app=api", "--username=admin",
+	}
+	if got := document.Listing.Query.Args; !slices.Equal(got, want) {
+		t.Errorf("args = %q, want %q", got, want)
+	}
+	for _, secret := range []string{`eyJsecret`, `"hunter2"`, `s3cret`} {
+		if strings.Contains(text, secret) {
+			t.Errorf("resource carries %s:\n%s", secret, text)
+		}
+	}
+	entry, err := deps.State.Load()
+	if err != nil {
+		t.Fatalf("Load: %v", err)
+	}
+	if !slices.Equal(entry.Query.Args, typed) {
+		t.Errorf("saved args = %q, want them as typed, %q", entry.Query.Args, typed)
+	}
+}
+
+// The redaction is of a copy: the args it is handed are the entry's own,
+// and the listing resource reads them back from disk on every call, so a
+// redaction in place would show no test the difference until a caller
+// reused the entry. A proxy URL with no user is the control for the one
+// that has one.
+func TestWithoutCredentialsLeavesItsArgsAlone(t *testing.T) {
+	args := []string{"--token", "eyJsecret", "--proxy-url=http://proxy:3128", "--proxy-url", "alice:pw@proxy:3128"}
+	typed := slices.Clone(args)
+	got := withoutCredentials(args)
+	want := []string{"--token", "<redacted>", "--proxy-url=http://proxy:3128", "--proxy-url", "<redacted>"}
+	if !slices.Equal(got, want) {
+		t.Errorf("withoutCredentials = %q, want %q", got, want)
+	}
+	if !slices.Equal(args, typed) {
+		t.Errorf("args after the call = %q, want them as typed, %q", args, typed)
+	}
+	if empty := withoutCredentials([]string{}); empty == nil {
+		t.Error("withoutCredentials of no args = nil, which encodes as null rather than []")
 	}
 }

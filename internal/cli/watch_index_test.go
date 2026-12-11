@@ -3,6 +3,7 @@ package cli
 import (
 	"bytes"
 	"errors"
+	"fmt"
 	"maps"
 	"os"
 	"path/filepath"
@@ -558,5 +559,49 @@ func TestWatchTickerStopWaitsForARunningTick(t *testing.T) {
 	case <-stopped:
 	case <-time.After(5 * time.Second):
 		t.Fatal("stop never returned after the tick finished")
+	}
+}
+
+// Another cluster's watch is drawn unnumbered, and ran no ticker, so a
+// resize while that cluster was quiet left the old frame rewrapped on screen
+// until the next event. A tick after a resize redraws it; the same tick with
+// no resize is the control, and draws nothing.
+func TestCrossClusterWatchRedrawsOnResize(t *testing.T) {
+	lines := []string{
+		"EVENT    NAME   READY   STATUS    RESTARTS   AGE",
+		"ADDED    api    1/1     Running   0          5d",
+	}
+	for _, resized := range []bool{false, true} {
+		t.Run(fmt.Sprintf("resized=%v", resized), func(t *testing.T) {
+			var tick func()
+			previousTicker, previousResized := watchTicker, watchResized
+			t.Cleanup(func() { watchTicker, watchResized = previousTicker, previousResized })
+			watchTicker = func(f func()) func() { tick = f; return func() {} }
+			watchResized = func(render.Frame) bool { return resized }
+			kube := interleavedKubectl{fakeKubectl: &fakeKubectl{namespace: "prod", watchLines: lines}, at: 1}
+			services := switchServices(t, kube)
+			kube.between = func() {
+				if tick == nil {
+					t.Error("another cluster's watch started no ticker")
+					return
+				}
+				tick()
+			}
+			services.Kubectl = kube
+			var term terminalBuffer
+			render.SetOutput(&term, &bytes.Buffer{}, "github-dark")
+			if err := executeArgv(newGetCommand(services), []string{"pods", "-w", "--context=b"}); err != nil {
+				t.Fatal(err)
+			}
+			// One frame for the row, one for the tick between it and the
+			// end, and one for the tick a watch ends on.
+			want := 1
+			if resized {
+				want = 3
+			}
+			if frames := framesOf(term.String()); len(frames) != want {
+				t.Errorf("%d frames, want %d:\n%q", len(frames), want, term.String())
+			}
+		})
 	}
 }

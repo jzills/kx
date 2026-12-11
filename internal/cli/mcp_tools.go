@@ -255,10 +255,9 @@ func (d mcpDeps) mark(_ context.Context, _ *mcp.CallToolRequest, in markInput) (
 	// that is in flight must not file this cluster's resource under the next.
 	kubeContext := d.Kubectl.CurrentContext()
 	name := strings.TrimPrefix(in.Name, "@")
-	// Before validMarkName, whose empty-name refusal is the CLI's and
-	// suggests an index.
+	// Before validMarkName; see emptyMarkName.
 	if strings.TrimSpace(name) == "" {
-		return nil, markOutput{}, errors.New("A mark needs a name — give one such as 'culprit'.")
+		return nil, markOutput{}, errors.New(emptyMarkName)
 	}
 	if err := validMarkName(name); err != nil {
 		return nil, markOutput{}, err
