@@ -338,19 +338,30 @@ func (s Service) attachLogs(
 func (s Service) fetchLogTail(
 	ctx context.Context, namespace, pod, container, state string,
 ) ([]string, string) {
+	tail := int64(logTailLines)
+	return logTail(state, func(previous bool) ([]byte, error) {
+		return s.Client.CoreV1().Pods(namespace).GetLogs(pod, &corev1.PodLogOptions{
+			Container: container,
+			Previous:  previous,
+			TailLines: &tail,
+		}).DoRaw(ctx)
+	})
+}
+
+// logTail asks fetch for the instances worth reading, in order, and returns
+// the first that has a log. Split from fetchLogTail so the order and the
+// fallback can be tested without an API server: the fake clientset answers
+// every log request with the same body, whichever instance was asked for.
+func logTail(state string, fetch func(previous bool) ([]byte, error)) ([]string, string) {
 	attempts := []bool{true, false}
 	if state == "Running" {
 		attempts = []bool{false}
 	}
 
-	tail := int64(logTailLines)
 	for _, previous := range attempts {
-		raw, err := s.Client.CoreV1().Pods(namespace).GetLogs(pod, &corev1.PodLogOptions{
-			Container: container,
-			Previous:  previous,
-			TailLines: &tail,
-		}).DoRaw(ctx)
-		if err != nil || len(strings.TrimSpace(string(raw))) == 0 {
+		raw, err := fetch(previous)
+		body := strings.TrimSpace(string(raw))
+		if err != nil || body == "" || kubeletLogPlaceholder(body) {
 			continue
 		}
 		source := "current"
@@ -360,6 +371,26 @@ func (s Service) fetchLogTail(
 		return strings.Split(strings.TrimRight(string(raw), "\n"), "\n"), source
 	}
 	return nil, ""
+}
+
+// kubeletLogPlaceholder reports whether body is the kubelet's own answer for
+// a log it no longer has, not anything the container wrote.
+//
+// The kubelet keeps one dead instance per container. Between a crash and the
+// restart that follows it, the instance the API calls "previous" is the one
+// before the crash, already collected, and the request for its log succeeds
+// with this sentence as the whole body:
+//
+//	unable to retrieve container logs for containerd://1b1b951a…
+//
+// Taken as a log it displaced the real one — the crashed instance's, by then
+// the current log — for the seconds the container sat Terminated, under a
+// heading that called it the container's output. Only a body that is this one
+// line counts: a container that prints the sentence among other lines wrote it
+// itself.
+func kubeletLogPlaceholder(body string) bool {
+	return strings.HasPrefix(body, "unable to retrieve container logs for ") &&
+		!strings.Contains(body, "\n")
 }
 
 // warningEvents groups a resource's warning events, and those of its pods, by
