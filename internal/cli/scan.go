@@ -376,7 +376,7 @@ func (c ScanCommand) scanImage(engine scanner.Engine, image string) (scanner.Ima
 		return scanner.ImageScan{}, err
 	}
 	if code != 0 {
-		return scanner.ImageScan{Image: image, Error: lastLine(stderr)}, nil
+		return scanner.ImageScan{Image: image, Error: failureReason(stderr)}, nil
 	}
 	findings, err := engine.ParseFindings(stdout)
 	if err != nil {
@@ -443,6 +443,24 @@ func imageReferenceError(engineName, image string) error {
 // output. Grype colors stderr; its reset lands mid-cell in kx's summary
 // table, ending kx's styling early and printing the escape's tail as text.
 var ansiEscape = regexp.MustCompile(`\x1b\[[0-9;?]*[a-zA-Z]`)
+
+// scoutLoginPrompt opens Docker Scout's refusal to scan without a Docker
+// login. Scout follows it with a paragraph on creating an account and ends on
+// "You can also log in using Docker Desktop.", so the last line of this one
+// failure is an aside that names neither the problem nor the usual way out.
+const scoutLoginPrompt = "Log in with your Docker ID"
+
+const scoutLoginReason = "Docker Scout needs a Docker login — run 'docker login'."
+
+// failureReason is what a row says about a scan that exited non-zero: the
+// scanner's last line, except where a scanner is known to put its reason
+// somewhere else.
+func failureReason(stderr string) string {
+	if strings.Contains(stderr, scoutLoginPrompt) {
+		return scoutLoginReason
+	}
+	return lastLine(stderr)
+}
 
 // lastLine is the most specific part of a scanner's error output; the earlier
 // lines are usually progress noise.

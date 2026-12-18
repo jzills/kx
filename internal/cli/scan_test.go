@@ -824,6 +824,48 @@ func TestLastLineStripsScannerColor(t *testing.T) {
 	}
 }
 
+// scoutLoggedOut is what `docker scout cves` prints, exit 1, when Docker has
+// no login: an upgrade notice, the reason, and three paragraphs of advice.
+const scoutLoggedOut = "    i New version 1.30.0 available (installed version is 1.22.0) at https://github.com/docker/scout-cli\n" +
+	"Log in with your Docker ID or email address to use docker scout.\n" +
+	"\n" +
+	"If you don't have a Docker ID, head over to https://hub.docker.com to\n" +
+	"create one. You can log in with your password or a Personal Access Token (PAT)\n" +
+	"by running docker login.\n" +
+	"Using a limited-scope PAT grants better security and is required for organizations\n" +
+	"using SSO. Learn more at https://docs.docker.com/go/access-tokens/\n" +
+	"\n" +
+	"You can also log in using Docker Desktop.\n"
+
+// Scout ends its refusal to scan without a login on an aside, so every row of
+// a first run read "You can also log in using Docker Desktop." and none said
+// what was wrong. The row has to name the login.
+func TestScanRowNamesAMissingScoutLogin(t *testing.T) {
+	quietRender(t)
+	fake := &fakeScanner{captures: []captured{
+		{image: "busybox:1.36", code: 1, stderr: scoutLoggedOut},
+		{image: "unpullable:v1", code: 1, stderr: "pulling...\nError: failed to pull image\n"},
+	}}
+	cmd := ScanCommand{Scanner: fake}
+
+	row, err := cmd.scanImage(scanner.Scout{}, "busybox:1.36")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := "Docker Scout needs a Docker login — run 'docker login'."; row.Error != want {
+		t.Errorf("row.Error = %q, want %q", row.Error, want)
+	}
+
+	// The control: any other failure still reports the scanner's last line.
+	row, err = cmd.scanImage(scanner.Scout{}, "unpullable:v1")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := "Error: failed to pull image"; row.Error != want {
+		t.Errorf("row.Error = %q, want %q", row.Error, want)
+	}
+}
+
 // Stripping the escapes must not leave a cell that is empty or blank, which
 // would read as a scan that failed for no reason at all.
 func TestLastLineFallsBackWhenColorIsAllThereIs(t *testing.T) {
