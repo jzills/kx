@@ -457,6 +457,12 @@ func (c TopCommand) podLimits(namespace string, allNamespaces bool) (map[string]
 
 // percentCell renders usage as a percentage of a limit, or an em dash when
 // there is no limit to measure against.
+//
+// usage is a cell of kubectl top's table, so it is already rounded — CPU up
+// to a millicore, memory down to a mebibyte — and the division below
+// truncates once more. 39532Ki of a 50Mi limit is 77.2%; kubectl prints 38Mi
+// and this returns 76%. kx diag, which reads the metrics API, says 77%. The
+// help text says so (topRoundingLong) rather than this reading the API too.
 func percentCell(usage string, limit *resource.Quantity) string {
 	if limit == nil || limit.IsZero() {
 		return "—"

@@ -8,6 +8,8 @@ weight: 29
 
 Lists Pod or Node CPU and memory usage with kubectl top, assigns indexes, and shows CPU%/MEM% — computed against each Pod's limits for Pods, native to kubectl for Nodes.
 
+A Pod's CPU% and MEM% are worked out from the usage kubectl top prints, which is already rounded: CPU up to a whole millicore and memory down to a whole mebibyte. So MEM% can read under the true figure by up to one mebibyte's share of the limit — two points on a 64Mi limit, less on a larger one — and a container that is nearly idle can show 1% CPU. The report from `kx diag` reads exact usage from the metrics API, so its 'Memory at N% of limit' is the one to trust when the two differ.
+
 A `--sort` sorts the table kx draws by its own columns, before numbering it, so row 1 is the first sorted row: name the columns separated by commas, as the header reads them, with a leading `-` to sort one from largest down. CPU and MEMORY sort as quantities and CPU% and MEM% as percentages, ties keep kubectl's order, and a Pod with no limit sorts last either way. Another cluster's listing — `--context`, `--kubeconfig` — prints kubectl's own table, which kx never adds its percentage columns to: name 'cpu' or 'memory' there for Pods, and kubectl's own 'cpu%' or 'memory%' for Nodes. kubectl's own `--sort-by` still takes 'cpu' or 'memory', and applies first.
 
 A `--limit` keeps the first N rows, after `--match` narrows them and `--sort` orders them and before they are numbered, so `--sort age --limit 5` is the five newest numbered 1 to 5, and an index past them names nothing. The caption counts the rows kept against the rows there were.
