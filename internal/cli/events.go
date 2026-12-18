@@ -194,13 +194,25 @@ func newEventsCommand(services Services) *cobra.Command {
 	return cmd
 }
 
+// topRoundingLong says why kx top's percentages can sit a little away from
+// kx diag's. It is documented rather than fixed because the fix is to
+// read the metrics API, and kx top is kubectl top's table on purpose: the
+// usage columns are the ones kubectl prints, figure for figure.
+const topRoundingLong = "A Pod's CPU% and MEM% are worked out from the usage kubectl top prints, " +
+	"which is already rounded: CPU up to a whole millicore and memory down to a whole " +
+	"mebibyte. So MEM% can read under the true figure by up to one mebibyte's share of " +
+	"the limit — two points on a 64Mi limit, less on a larger one — and a container that " +
+	"is nearly idle can show 1% CPU. The report from `kx diag` reads exact " +
+	"usage from the metrics API, so its 'Memory at N% of limit' is the one to trust " +
+	"when the two differ."
+
 func newTopCommand(services Services) *cobra.Command {
 	var kubectlFlags *kubectlArgs
 	cmd := &cobra.Command{
 		Use:        "top [resource] [kubectl flags]",
 		SuggestFor: []string{"usage", "metrics", "stats"},
 		Short:      "List CPU/memory usage for Pods (default) or Nodes and assign index numbers, like kx get; shows usage as a percent of limits (Pods) or capacity (Nodes) unless --no-limits.",
-		Long:       "Lists Pod or Node CPU and memory usage with kubectl top, assigns indexes, and shows CPU%/MEM% — computed against each Pod's limits for Pods, native to kubectl for Nodes.\n\n" + topSortLong + "\n\n" + limitLong,
+		Long:       "Lists Pod or Node CPU and memory usage with kubectl top, assigns indexes, and shows CPU%/MEM% — computed against each Pod's limits for Pods, native to kubectl for Nodes.\n\n" + topRoundingLong + "\n\n" + topSortLong + "\n\n" + limitLong,
 		Example: "  kx top\n  kx top nodes\n  kx top -m web\n  kx top --no-limits\n" +
 			"  kx top --html\n  kx top --json\n  kx top --out top.html\n  kx top --sort -mem%,-cpu%\n  kx top --sort -mem% --limit 10\n  kx top nodes --sort -cpu%\n  kx top --sort-by=memory",
 		// `resource` means something narrower here than it does to kx get.

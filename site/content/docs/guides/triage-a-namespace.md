@@ -80,6 +80,7 @@ Set the window once with `diag_max_age` in [config.toml](../../reference/configu
 
 Findings also draw on live resource usage, the same data [`kx top`](../../reference/commands/top/) reports.
 A Pod running hot against its memory limit is flagged as an OOMKill risk *before* it gets killed, which is the one finding you cannot get from `describe`.
+The percentage in that finding is worked out from exact usage, so it can sit a little above the MEM% `kx top` shows for the same container, which starts from the whole mebibytes `kubectl top` prints.
 
 ## Nodes
 
