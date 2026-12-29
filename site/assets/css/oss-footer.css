@@ -163,8 +163,8 @@
   margin-top: 0.5rem;
 }
 
-/* The row that closes every zills site: the z.//s mark, a hairline, and the
-   way back to zills.io. Sizes follow the zills.io sites' own footer
+/* The row that closes every zills site: the z.//s mark, a hairline, the
+   way back to zills.io, and Contact at the far end. Sizes follow the zills.io sites' own footer
    (text-sm mark, 11px mono link) so it reads as the same row there and here. */
 .oss-footer__zills {
   display: flex;
@@ -228,4 +228,9 @@
   font-family: var(--oss-font-mono);
   font-size: 11px;
   line-height: 1rem;
+}
+
+/* Contact, set like the link beside the mark and pushed to the row's far end. */
+.oss-footer .oss-footer__contact {
+  margin-left: auto;
 }

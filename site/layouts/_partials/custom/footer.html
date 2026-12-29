@@ -16,7 +16,8 @@
   install command: the landing page closes on its install section, just
   above, and every docs page has the Install link in the first column. Bottom: the z.//s mark and a link to zills.io, the row that
   closes every zills site, so a reader on any docs page has the way back to
-  the rest of the work.
+  the rest of the work, and at its far end a Contact link that opens a message
+  to hello@zills.io.
 
   Column links are either a site path (`path`, through relURL, which adds the
   /<project>/ the site is served under), an absolute `url`, or `kind = "bug"`,
@@ -61,6 +62,8 @@
     {{- /* The mark goes to zills.io too; the text link beside it is the one keyboards and screen readers get. */ -}}
     <a class="oss-zmark" href="https://zills.io/" tabindex="-1" aria-hidden="true">z<span class="oss-zmark__dot"></span><span class="oss-zmark__slashes">//</span>s</a>
     <span class="oss-footer__divider" aria-hidden="true"></span>
-    <a class="oss-footer__hub" href="https://zills.io/">zills.io <span aria-hidden="true">↗</span></a>
+    <a class="oss-footer__hub" href="https://zills.io/">Zills.io <span aria-hidden="true">↗</span></a>
+    {{- /* The address shows on hover. */ -}}
+    <a class="oss-footer__hub oss-footer__contact" href="mailto:hello@zills.io" title="hello@zills.io">Contact <span aria-hidden="true">↗</span></a>
   </div>
 </div>
